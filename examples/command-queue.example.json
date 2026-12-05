@@ -1,0 +1,45 @@
+{
+  "note": "Three synthetic commands in different risk classes. Nothing here touches a real machine.",
+  "device": "android:demo",
+  "commands": [
+    {
+      "id": "cmd_20261204_0001",
+      "transcript": "how much space is left on the office machine",
+      "action": "system.disk_usage",
+      "params": { "target": "office", "paths": ["/"] },
+      "risk": "none",
+      "requires_approval": false,
+      "spec_hash": "3a1c0f9e6b2a4d7c",
+      "issued_at": "2026-12-04T08:55:00Z",
+      "expires_at": "2026-12-04T09:05:00Z",
+      "status": "done",
+      "result": { "total_gb": 512, "free_gb": 118, "pct_used": 77 }
+    },
+    {
+      "id": "cmd_20261204_0002",
+      "transcript": "capture the screen on the office machine",
+      "action": "screen.capture",
+      "params": { "target": "office", "format": "jpeg", "quality": 70 },
+      "risk": "low",
+      "requires_approval": true,
+      "spec_hash": "9f2c1b7d0a5e4c31",
+      "issued_at": "2026-12-04T09:31:02Z",
+      "expires_at": "2026-12-04T09:36:02Z",
+      "status": "approved",
+      "result": { "artifact": "pc-artifacts-office-48211", "bytes": 184320 }
+    },
+    {
+      "id": "cmd_20261204_0003",
+      "transcript": "run the nightly tidy script on the laptop",
+      "action": "script.run",
+      "params": { "target": "laptop", "name": "nightly-tidy", "args": ["--dry-run"] },
+      "risk": "high",
+      "requires_approval": true,
+      "spec_hash": "c07e5a91b3d248ff",
+      "issued_at": "2026-12-04T22:10:44Z",
+      "expires_at": "2026-12-04T22:15:44Z",
+      "status": "rejected",
+      "reason": "dry-run flag is not allowed for script.run; ask for a review run instead"
+    }
+  ]
+}

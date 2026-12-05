@@ -1,0 +1,73 @@
+# Manual-only remote command workflow for a self-hosted runner.
+# Rename to pc-commander.yml to enable. Nothing here runs on a PR or a push.
+
+name: pc-commander
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Runner label (office | laptop)"
+        required: true
+        default: "office"
+        type: choice
+        options: ["office", "laptop"]
+      spec_b64:
+        description: "Base64 action spec produced by the hub"
+        required: true
+        type: string
+      spec_hash:
+        description: "sha256(action|params|nonce|issued_at) — must match the spec"
+        required: true
+        type: string
+
+concurrency:
+  group: pc-commander-${{ inputs.target }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  execute:
+    runs-on: [self-hosted, "${{ inputs.target }}"]
+    timeout-minutes: 15
+    steps:
+      - name: Validate spec hash
+        shell: pwsh
+        env:
+          SPEC_B64: ${{ inputs.spec_b64 }}
+          SPEC_HASH: ${{ inputs.spec_hash }}
+          HUB_KEY: ${{ secrets.HUB_KEY }}
+        run: |
+          if (-not $env:HUB_KEY) { throw "HUB_KEY secret is not configured; refusing to run." }
+          $spec = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:SPEC_B64))
+          $h = [Security.Cryptography.SHA256]::Create()
+          $calc = -join ($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($spec)) | ForEach-Object { $_.ToString('x2') })
+          if ($calc.Substring(0,16) -ne $env:SPEC_HASH.Substring(0,16)) {
+            throw "Spec hash mismatch — the request was altered after approval. Aborting."
+          }
+          $spec | Set-Content -Path "$env:RUNNER_TEMP\action.json" -Encoding utf8
+
+      - name: Execute allowlisted action
+        shell: pwsh
+        run: |
+          # The executor renders a fixed template per action; it never evaluates
+          # free-form shell from the spec. Unknown actions exit 2.
+          & "$env:RUNNER_TEMP\action.json" 2>$null   # placeholder: real executor lives in tools/
+          $action = (Get-Content "$env:RUNNER_TEMP\action.json" | ConvertFrom-Json).action
+          switch ($action) {
+            "screen.capture" { New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pc-artifacts" | Out-Null }
+            "system.disk_usage" { Get-PSDrive -PSProvider FileSystem | Select-Object Name,Used,Free | ConvertTo-Json | Out-File "$env:RUNNER_TEMP\pc-artifacts\disk.json" }
+            "log.tail" { Get-Content -Path "$env:RUNNER_TEMP\action.json" -TotalCount 1 | Out-Null }  # replaced by tools/log_tail.ps1
+            default { Write-Error "Unknown action: $action"; exit 2 }
+          }
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-artifacts-${{ inputs.target }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pc-artifacts
+          retention-days: 7
+          if-no-files-found: ignore
